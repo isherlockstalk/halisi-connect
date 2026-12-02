@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'main.dart';
+import 'api_client.dart';
 
 class DashboardScreen extends StatelessWidget {
   final Map<String, dynamic> resultat;
@@ -246,26 +247,59 @@ class DashboardScreen extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(24.0),
           child: ElevatedButton(
-            onPressed: () {
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (context) => const Accueil()),
-                (route) => false,
-              );
+            onPressed: () async {
+              // On affiche un indicateur de chargement
+              showDialog(context: context, barrierDismissible: false, builder: (_) => const Center(child: CircularProgressIndicator()));
+        
+              try {
+                final res = await ApiClient.instance.accepterCredit(
+                  resultat['halisi_id'] ?? 'HLS-DEMO-0001', // Récupérer l'ID
+                  montant as int,
+                );
+          
+                if (!context.mounted) return;
+                Navigator.pop(context); // Fermer le chargement
+
+                // Afficher le succès
+                showDialog(
+                  context: context,
+                  builder: (_) => AlertDialog(
+                    title: const Text("Crédit Approuvé !  "),
+                    content: Text(res['message']),
+                    actions: [
+                      TextButton(
+                        onPressed: () {
+                          Navigator.pushAndRemoveUntil(
+                            context,
+                            MaterialPageRoute(builder: (context) => const Accueil()),
+                            (route) => false,
+                          );
+                        },
+                        child: const Text("Super !"),
+                      )
+                    ],
+                  ),
+                );
+              } catch (e) {
+                if (!context.mounted) return;
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Erreur : $e")));
+              }
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1B7F5C), // Le vert de la marque
-              padding: const EdgeInsets.symmetric(vertical: 18),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              elevation: 2,
-            ),
-            child: const Text(
-              "Terminer et revenir à l'accueil",
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
-            ),
+            backgroundColor: const Color(0xFF1B7F5C),
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          ),
+          child: const Text(
+            "Accepter l'offre de crédit",
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
           ),
         ),
       ),
+    ),
+
+
     );
   }
 }

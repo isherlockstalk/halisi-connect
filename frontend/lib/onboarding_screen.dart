@@ -154,8 +154,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             Navigator.pushReplacement(
                                 context,
                                 MaterialPageRoute(
-                                    builder: (context) => ChatScreen(halisiId: result['halisi_id']),
-                                )
+                                  builder: (context) => ChatScreen(
+                                    halisiId: result['halisi_id'],
+                                    activite: _activite,
+                                  ),
+                                ),
                             ); 
                         }   catch (e) {
                             if (!mounted) return;

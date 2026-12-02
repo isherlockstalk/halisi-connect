@@ -3,9 +3,10 @@ import 'api_client.dart';
 import 'dashboard_screen.dart';
 
 class ChatScreen extends StatefulWidget {
-  final String halisiId; // On a besoin de l'ID reçu lors de l'inscription
+  final String halisiId;
+  final String activite; // On a besoin de l'ID reçu lors de l'inscription
 
-  const ChatScreen({super.key, required this.halisiId});
+  const ChatScreen({super.key, required this.halisiId, required this.activite});
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -26,10 +27,16 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _historique = false;
 
   @override
-  void initState() {
+  void initState(){
     super.initState();
-    // Message de bienvenue du bot
-    _ajouterMessageBot("Bonjour ! Je suis Halisi. Parlons de votre projet de crédit. Quelle est votre activité principale ? (agriculture / commerce)");
+     // Message de bienvenue adapté selon l'activité  
+    if (widget.activite == "agriculture" || widget.activite == "elevage") {
+      _ajouterMessageBot("Bonjour ! Parlons de votre projet. Quelle est la taille de votre exploitation (en hectares) ?");
+    } else if (widget.activite == "commerce") { 
+      _ajouterMessageBot("Bonjour ! Parlons de votre commerce. Quel est votre chiffre d'affaires mensuel estimé (en USD) ?"); 
+    } else {
+      _ajouterMessageBot("Bonjour ! Quel est votre revenu mensuel estimé (en USD) ?");
+    }
   }
 
   void _ajouterMessageBot(String texte) {
@@ -53,24 +60,19 @@ class _ChatScreenState extends State<ChatScreen> {
 
     // Logique de la conversation selon l'étape
     switch (_etape) {
-      case 0: // On attend l'activité
-        _activite = texte.toLowerCase();
-        _etape = 1;
-        _ajouterMessageBot("Très bien. Quelle surface cultivez-vous (en hectares) ?");
-        break;
-      case 1: // On attend la surface
+      case 0: // On attend la surface (ou le stock)
         _surface = double.tryParse(texte) ?? 0;
-        _etape = 2;
+        _etape = 1;
         _ajouterMessageBot("Quel est votre revenu mensuel estimé (en USD) ?");
         break;
-      case 2: // On attend le revenu
+      case 1: // On attend la surface
         _revenu = double.tryParse(texte) ?? 0;
-        _etape = 3;
+        _etape = 2;
         _ajouterMessageBot("Avez-vous déjà remboursé un crédit par le passé ? (oui / non)");
         break;
-      case 3: // On attend l'historique
+      case 2: // On attend le revenu
         _historique = texte.toLowerCase() == "oui";
-        _etape = 4;
+        _etape = 3;
         _ajouterMessageBot("Merci ! J'analyse votre profil...");
         _demanderScore();
         break;
@@ -81,7 +83,7 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       final result = await ApiClient.instance.scoreCredit({
         "halisi_id": widget.halisiId,
-        "activite": _activite,
+        "activite": widget.activite,
         "surface": _surface,
         "revenu_mensuel": _revenu,
         "historique": _historique,

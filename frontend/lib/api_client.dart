@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'config.dart';
 
 class ApiClient {
   static final ApiClient instance = ApiClient._();
@@ -8,7 +9,7 @@ class ApiClient {
   // L'adresse du serveur Python. 
   // Et si c'est Chrome, c'est localhost.
   final Dio _dio = Dio(BaseOptions(
-    baseUrl: "http://localhost:8000",
+    baseUrl: "https://halisi-connect.onrender.com",
     connectTimeout: const Duration(seconds: 10),
   ));
 
@@ -47,8 +48,15 @@ class ApiClient {
     final response = await _dio.post("/enroll", data: formData);
     return response.data;
   }
-Future<Map<String, dynamic>> scoreCredit(Map<String, dynamic> payload) async{
+  Future<Map<String, dynamic>> scoreCredit(Map<String, dynamic> payload) async{
         final response = await _dio.post("/credit/score", data: payload);
         return response.data;
-    }
+  }
+  Future<Map<String, dynamic>> accepterCredit(String halisiId, int montant) async {
+    final response = await _dio.post("/credit/accept", data: {
+      "halisi_id": halisiId,
+      "montant_demande": montant,
+    });
+    return response.data;
+  }
 }
