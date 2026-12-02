@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'config.dart';
+import '../core/config.dart';
 
 class ApiClient {
   static final ApiClient instance = ApiClient._();
