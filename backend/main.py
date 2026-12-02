@@ -84,6 +84,11 @@ def credit_score(data: CreditInput):
         "source": "local_mock"
     }
     
+class CreditRequest(BaseModel):
+    halisi_id: str
+    montant_demande: float
+
+    
 @app.post("/credit/accept", summary="Accepter l'offre de crédit")
 def accept_credit(data: CreditRequest):
     # Ici, on appellerait l'API de la banque ou de M-Pesa.
