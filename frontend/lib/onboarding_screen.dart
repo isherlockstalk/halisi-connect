@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+
 import 'dart:io'; //gerance de fichier
+
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter/foundation.dart'; //on utitulise le KisWeb pour les images network
+
 import 'api_client.dart';
 import 'chat_screen.dart';
+import 'storage_service.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -21,12 +25,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   bool _isLoading = false;
   final ImagePicker _picker = ImagePicker();
 
-  Future<void> _prendrePhoto() async{
+  Future<void> _prendrePhoto() async {
     final XFile? photo = await _picker.pickImage(source: ImageSource.gallery);
-    if (photo != null){
-        setState((){
-            _selfie = File(photo.path);
-        });
+    if (photo != null) {
+      setState(() {
+        _selfie = File(photo.path);
+      });
     }
   }
 
@@ -63,7 +67,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 },
               ),
               const SizedBox(height: 16),
-              
+
               DropdownButtonFormField<String>(
                 value: _activite,
                 decoration: const InputDecoration(
@@ -72,7 +76,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   prefixIcon: Icon(Icons.work),
                 ),
                 items: const [
-                  DropdownMenuItem(value: "agriculture", child: Text("Agriculture")),
+                  DropdownMenuItem(
+                    value: "agriculture",
+                    child: Text("Agriculture"),
+                  ),
                   DropdownMenuItem(value: "commerce", child: Text("Commerce")),
                   DropdownMenuItem(value: "elevage", child: Text("Élevage")),
                 ],
@@ -83,7 +90,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 },
               ),
               const SizedBox(height: 16),
-              
+
               TextFormField(
                 controller: _telCtrl,
                 keyboardType: TextInputType.phone,
@@ -101,82 +108,103 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
               const SizedBox(height: 32),
               // --- Zone Selfie ---
-            Container(
+              Container(
                 height: 150,
                 decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.grey.shade300),
+                  color: Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.grey.shade300),
                 ),
                 child: _selfie == null
                     ? const Center(child: Text("Aucun selfie sélectionné"))
                     : ClipRRect(
                         borderRadius: BorderRadius.circular(12),
                         child: kIsWeb
-                            ? Image.network(_selfie!.path, fit: BoxFit.cover, width: double.infinity)
-                            : Image.file(_selfie!, fit: BoxFit.cover, width: double.infinity),
-                    ),
-                ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
+                            ? Image.network(
+                                _selfie!.path,
+                                fit: BoxFit.cover,
+                                width: double.infinity,
+                              )
+                            : Image.file(
+                                _selfie!,
+                                fit: BoxFit.cover,
+                                width: double.infinity,
+                              ),
+                      ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
                 onPressed: _prendrePhoto,
                 icon: const Icon(Icons.camera_alt),
-                label: Text(_selfie == null ? "Prendre un selfie" : "Changer le selfie"),
-            ),
-            const SizedBox(height: 24),
-            // --pour la photo--
+                label: Text(
+                  _selfie == null ? "Prendre un selfie" : "Changer le selfie",
+                ),
+              ),
+              const SizedBox(height: 24),
+              // --pour la photo--
 
-            ElevatedButton(
-                onPressed: _isLoading ? null : () async {
-                    if (_formKey.currentState!.validate()) {
-                        if (_selfie == null) {
-                             ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text("Veuillez prendre un selfie 📸")),
-                             );
-                            return;
-                        }
-
-                        setState(() => _isLoading = true);
-
-                        try {
-                            final result = await ApiClient.instance.enroll(
-                                nom: _nomCtrl.text,
-                                activite: _activite,
-                                telephone: _telCtrl.text,
-                                selfiePath: _selfie!.path,
-                            );
-        
-                             if (!mounted) return;
+              ElevatedButton(
+                onPressed: _isLoading
+                    ? null
+                    : () async {
+                        if (_formKey.currentState!.validate()) {
+                          if (_selfie == null) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text("Profil créé ✅ ID: ${result['halisi_id']}")),
+                              const SnackBar(
+                                content: Text("Veuillez prendre un selfie 📸"),
+                              ),
                             );
-                            // l'accueil
-                            Navigator.pushReplacement(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => ChatScreen(
-                                    halisiId: result['halisi_id'],
-                                    activite: _activite,
-                                  ),
-                                ),
-                            ); 
-                        }   catch (e) {
+                            return;
+                          }
+
+                          setState(() => _isLoading = true);
+
+                          try {
+                            final result = await ApiClient.instance.enroll(
+                              nom: _nomCtrl.text,
+                              activite: _activite,
+                              telephone: _telCtrl.text,
+                              selfiePath: _selfie!.path,
+                            );
+
                             if (!mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text("Erreur : $e")),
+                              SnackBar(
+                                content: Text(
+                                  "Profil créé ✅ ID: ${result['halisi_id']}",
+                                ),
+                              ),
                             );
-                        }   finally {
+                            final String halisiId = result['halisi_id'];
+
+                            await StorageService.saveUser(halisiId, _activite);
+                            // l'accueil
+                            Navigator.pushReplacement(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => ChatScreen(
+                                  halisiId: halisiId,
+                                  activite: _activite,
+                                ),
+                              ),
+                            );
+                          } catch (e) {
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text("Erreur : $e")),
+                            );
+                          } finally {
                             if (mounted) setState(() => _isLoading = false);
+                          }
                         }
-                    }
-                },
+                      },
                 style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
+                  padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
-                child: _isLoading 
+                child: _isLoading
                     ? const CircularProgressIndicator(color: Colors.white)
                     : const Text("Continuer", style: TextStyle(fontSize: 18)),
-            ),
+              ),
             ],
           ),
         ),
