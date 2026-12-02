@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 app = FastAPI(title="HalisiConnect BFF", version="1.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["https://halisi-connect-app-608ff.web.app"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
