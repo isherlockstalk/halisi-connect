@@ -1,7 +1,9 @@
 from fastapi import FastAPI, File, Form, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from fastapi.middleware.cors import CORSMiddleware
+import httpx, os
+from dotenv import load_dotenv
 
 app = FastAPI(title="HalisiConnect BFF", version="1.0")
 app.add_middleware(
