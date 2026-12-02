@@ -46,35 +46,35 @@ class CreditInput(BaseModel):
     historique: bool
 
 @app.post("/credit/score")
+@app.post("/credit/score", summary="Scoring de risque crédit adaptatif")
 def credit_score(data: CreditInput):
-    # On force le mode mock pour éviter l'erreur 500
-    # si l'API Halisi n'est pas configurée sur Render
-    if not USE_MOCK:
-        try:
-            # ... votre code d'appel à l'API Halisi ...
-        except Exception:
-            pass # On bascule en fallback en cas d'erreur
-    
-    # --- SCORING LOCAL (FALLBACK) ---
+    # --- SCORING LOCAL (MOCK) ---
+    # Comme on n'a pas encore l'API Halisi, on calcule tout en local.
     score = 0.0
-    if data.activite == "agriculture":
-        score += min(data.surface * 5, 20)
-        score += min(data.revenu_mensuel / 10, 30)
+    
+    # 1. Points selon l'activité
+    if data.activite == "agriculture" or data.activite == "elevage":
+        score += min(data.surface * 5, 20) 
+        score += min(data.revenu_mensuel / 10, 30) 
     elif data.activite == "commerce":
-        score += min(data.revenu_mensuel / 5, 30)
-        score += min(data.surface * 2, 10)
+        score += min(data.revenu_mensuel / 5, 30) 
+        score += min(data.surface * 2, 10) 
     else:
         score += min(data.revenu_mensuel / 10, 20)
     
+    # 2. Historique
     score += 30 if data.historique else 0
+    
+    # 3. Plafonner à 100
     score = min(score, 100)
 
+    # 4. Déterminer le niveau
     if score >= 70:
-        niveau, conseil, montant = "FAIBLE", "Crédit de 300 USD conseillé.", 300
+        niveau, conseil, montant = "FAIBLE", "Excellent profil. Crédit de 300 USD conseillé.", 300
     elif score >= 40:
-        niveau, conseil, montant = "MODÉRÉ", "Crédit de 150 USD conseillé.", 150
+        niveau, conseil, montant = "MODÉRÉ", "Profil acceptable. Crédit de 150 USD conseillé.", 150
     else:
-        niveau, conseil, montant = "ÉLEVÉ", "Commencez par un petit crédit de 50 USD.", 50
+        niveau, conseil, montant = "ÉLEVÉ", "Profil risqué. Commencez par un petit crédit de 50 USD.", 50
 
     return {
         "score": round(score),
@@ -83,7 +83,7 @@ def credit_score(data: CreditInput):
         "montant_suggere": montant,
         "source": "local_mock"
     }
-
+    
 @app.post("/credit/accept", summary="Accepter l'offre de crédit")
 def accept_credit(data: CreditRequest):
     # Ici, on appellerait l'API de la banque ou de M-Pesa.
