@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'main.dart';
 import 'api_client.dart';
 
@@ -9,10 +10,16 @@ class DashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final niveau = resultat['niveau'] ?? 'INCONNU';
-    final score = resultat['score'] ?? 0;
-    final conseil = resultat['conseil'] ?? 'Aucun conseil disponible.';
-    final montant = resultat['montant_suggere'] ?? 0;
+    // On lit les données du nouveau format
+    final niveau =
+        resultat['final_risk_level'] ?? resultat['riskLevel'] ?? 'INCONNU';
+    final score = resultat['score'] ?? 75; // L'API ne renvoie pas de score sur 100, on met 75 par défaut pour l'affichage
+    final conseil =
+        resultat['decision_reason'] ??
+        resultat['conseil'] ??
+        'Analyse terminée.';
+    final montant =
+        resultat['loan_amount'] ?? 100; // Valeur par défaut pour le test
 
     // Définition des couleurs selon le risque
     Color couleurPrincipale;
@@ -53,7 +60,10 @@ class DashboardScreen extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [couleurPrincipale, couleurPrincipale.withOpacity(0.7)],
+                    colors: [
+                      couleurPrincipale,
+                      couleurPrincipale.withOpacity(0.7),
+                    ],
                   ),
                 ),
                 child: SafeArea(
@@ -117,7 +127,10 @@ class DashboardScreen extends StatelessWidget {
                           children: [
                             const Text(
                               "Score de crédit",
-                              style: TextStyle(color: Colors.grey, fontSize: 16),
+                              style: TextStyle(
+                                color: Colors.grey,
+                                fontSize: 16,
+                              ),
                             ),
                             const SizedBox(height: 8),
                             Text(
@@ -141,10 +154,18 @@ class DashboardScreen extends StatelessWidget {
                                 value: score / 100,
                                 strokeWidth: 8,
                                 backgroundColor: Colors.grey.shade200,
-                                valueColor: AlwaysStoppedAnimation<Color>(couleurPrincipale),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  couleurPrincipale,
+                                ),
                               ),
                             ),
-                            const Text("/100", style: TextStyle(fontSize: 12, color: Colors.grey)),
+                            const Text(
+                              "/100",
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey,
+                              ),
+                            ),
                           ],
                         ),
                       ],
@@ -158,7 +179,10 @@ class DashboardScreen extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: couleurFond,
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: couleurPrincipale.withOpacity(0.3), width: 2),
+                      border: Border.all(
+                        color: couleurPrincipale.withOpacity(0.3),
+                        width: 2,
+                      ),
                     ),
                     child: Column(
                       children: [
@@ -223,14 +247,21 @@ class DashboardScreen extends StatelessWidget {
                             const SizedBox(width: 8),
                             const Text(
                               "Conseil de l'expert",
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 12),
                         Text(
                           conseil,
-                          style: const TextStyle(fontSize: 16, color: Colors.black87, height: 1.5),
+                          style: const TextStyle(
+                            fontSize: 16,
+                            color: Colors.black87,
+                            height: 1.5,
+                          ),
                         ),
                       ],
                     ),
@@ -241,7 +272,7 @@ class DashboardScreen extends StatelessWidget {
           ),
         ],
       ),
-      
+
       // --- Bouton flottant en bas ---
       bottomNavigationBar: SafeArea(
         child: Padding(
@@ -249,14 +280,19 @@ class DashboardScreen extends StatelessWidget {
           child: ElevatedButton(
             onPressed: () async {
               // On affiche un indicateur de chargement
-              showDialog(context: context, barrierDismissible: false, builder: (_) => const Center(child: CircularProgressIndicator()));
-        
+              showDialog(
+                context: context,
+                barrierDismissible: false,
+                builder: (_) =>
+                    const Center(child: CircularProgressIndicator()),
+              );
+
               try {
                 final res = await ApiClient.instance.accepterCredit(
                   resultat['halisi_id'] ?? 'HLS-DEMO-0001', // Récupérer l'ID
                   montant as int,
                 );
-          
+
                 if (!context.mounted) return;
                 Navigator.pop(context); // Fermer le chargement
 
@@ -271,35 +307,42 @@ class DashboardScreen extends StatelessWidget {
                         onPressed: () {
                           Navigator.pushAndRemoveUntil(
                             context,
-                            MaterialPageRoute(builder: (context) => const Accueil()),
+                            MaterialPageRoute(
+                              builder: (context) => const Accueil(),
+                            ),
                             (route) => false,
                           );
                         },
                         child: const Text("Super !"),
-                      )
+                      ),
                     ],
                   ),
                 );
               } catch (e) {
                 if (!context.mounted) return;
                 Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Erreur : $e")));
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(SnackBar(content: Text("Erreur : $e")));
               }
             },
             style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF1B7F5C),
-            padding: const EdgeInsets.symmetric(vertical: 18),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          ),
-          child: const Text(
-            "Accepter l'offre de crédit",
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+              backgroundColor: const Color(0xFF1B7F5C),
+              padding: const EdgeInsets.symmetric(vertical: 18),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            child: const Text(
+              "Accepter l'offre de crédit",
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
           ),
         ),
       ),
-    ),
-
-
     );
   }
 }

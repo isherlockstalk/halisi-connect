@@ -120,15 +120,18 @@ class CreditInput(BaseModel):
 @app.post("/credit/score", summary="Scoring de risque crédit")
 async def credit_score(data: CreditInput):
     if USE_MOCK or HALISI_KEY == "VOTRE_CLE_ICI":
-        # Fallback si pas de clé (pour que la démo marche)
+        # Fallback qui simule le format de l'API Halisi
         return {
+            "loan_type": "Small Business Growth",
             "riskLevel": "medium",
             "final_risk_level": "Medium Risk",
             "final_interest_rate": "22%",
             "decision_reason": "Mode simulation. L'API réelle calculera le vrai score.",
-            "advisory": "Ceci est un test.",
+            "advisory": "Ceci est un test de démonstration.",
             "source": "mock"
         }
+
+
 
     payload = {
         "currency": "USD",
