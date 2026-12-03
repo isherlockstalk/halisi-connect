@@ -151,6 +151,22 @@ async def credit_score(data: CreditInput):
             return r.json()
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Erreur API Halisi: {str(e)}")
+# ==========================================
+# 4. ACCEPTATION DU CRÉDIT (Simulation)
+# ==========================================
+class CreditRequest(BaseModel):
+    halisi_id: str
+    montant_demande: float
+
+@app.post("/credit/accept", summary="Accepter l'offre de crédit")
+def accept_credit(data: CreditRequest):
+    return {
+        "status": "APPROUVE",
+        "message": f"Félicitations ! Votre crédit de {data.montant_demande} USD a été approuvé.",
+        "reference": "TXN-" + data.halisi_id[-4:],
+        "delai": "Les fonds seront débloqués sous 24h sur votre compte Mobile Money."
+    }
+
 
 
 # ==========================================

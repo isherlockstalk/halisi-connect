@@ -27,21 +27,23 @@ class DashboardScreen extends StatelessWidget {
     IconData iconeRisque;
     String messageRisque;
 
-    if (niveau == "FAIBLE") {
-      couleurPrincipale = const Color(0xFF2E7D32); // Vert foncé
+    final niveauLower = niveau.toLowerCase();
+    if (niveauLower.contains("low") || niveauLower.contains("faible")) {
+      couleurPrincipale = const Color(0xFF2E7D32); // Vert
       couleurFond = const Color(0xFFE8F5E9);
       iconeRisque = Icons.verified_user_rounded;
-      messageRisque = "Excellent profil !";
-    } else if (niveau == "MODÉRÉ") {
+      messageRisque = "Risque faible";
+    } else if (niveauLower.contains("medium") ||
+        niveauLower.contains("modéré")) {
       couleurPrincipale = const Color(0xFFF57C00); // Orange
       couleurFond = const Color(0xFFFFF3E0);
       iconeRisque = Icons.shield_rounded;
-      messageRisque = "Profil acceptable";
+      messageRisque = "Risque modéré";
     } else {
       couleurPrincipale = const Color(0xFFD32F2F); // Rouge
       couleurFond = const Color(0xFFFFEBEE);
       iconeRisque = Icons.gpp_bad_rounded;
-      messageRisque = "Risque trop élevé";
+      messageRisque = "Risque élevé";
     }
 
     return Scaffold(
