@@ -1,0 +1,3 @@
+HALISI_BASE = https://api.halisi.ai/v1
+HALISI_KEY = VOTRE_CLE_ICI
+USE_MOCK = true

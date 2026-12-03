@@ -1,13 +1,12 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart'; // Pour kIsWeb
 import 'package:flutter/material.dart';
-
-import 'dart:io'; //gerance de fichier
-
 import 'package:image_picker/image_picker.dart';
-import 'package:flutter/foundation.dart'; //on utitulise le KisWeb pour les images network
 
 import 'api_client.dart';
-import 'chat_screen.dart';
 import 'storage_service.dart';
+import 'chat_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -21,18 +20,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final _nomCtrl = TextEditingController();
   final _telCtrl = TextEditingController();
   String _activite = "agriculture";
-  File? _selfie;
-  bool _isLoading = false;
-  final ImagePicker _picker = ImagePicker();
 
-  Future<void> _prendrePhoto() async {
-    final XFile? photo = await _picker.pickImage(source: ImageSource.gallery);
-    if (photo != null) {
-      setState(() {
-        _selfie = File(photo.path);
-      });
-    }
-  }
+  File? _selfie;
+  final ImagePicker _picker = ImagePicker();
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -41,171 +32,195 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
+  // --- LOGIQUE DU SELFIE ---
+  Future<void> _prendreSelfie() async {
+    final XFile? photo = await _picker.pickImage(
+      source: ImageSource.gallery, // Utilise la galerie pour le Web
+      imageQuality: 80,
+    );
+    if (photo != null) {
+      setState(() {
+        _selfie = File(photo.path);
+      });
+    }
+  }
+
+  // --- LOGIQUE DE SOUMISSION ---
+  Future<void> _soumettre() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    if (_selfie == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Veuillez prendre un selfie  ")),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      final result = await ApiClient.instance.enroll(
+        nom: _nomCtrl.text.trim(),
+        activite: _activite,
+        telephone: _telCtrl.text.trim(),
+        selfiePath: _selfie!.path,
+      );
+
+      if (!mounted) return;
+
+      // On récupère l'ID
+      final halisiId = result['halisi_id'] as String;
+
+      // On sauvegarde l'ID et l'activité
+      await StorageService.saveUser(halisiId, _activite);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text("Profil créé  ID: $halisiId")));
+
+      // On navigue vers le chat
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) =>
+              ChatScreen(halisiId: halisiId, activite: _activite),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text("Erreur : $e")));
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    // On récupère la couleur verte du thème (ou on met un vert par défaut)
+    final primaryColor = Theme.of(context).colorScheme.primary;
+
     return Scaffold(
       appBar: AppBar(title: const Text("Inscription KYC")),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextFormField(
-                controller: _nomCtrl,
-                decoration: const InputDecoration(
-                  labelText: "Nom complet",
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.person),
-                ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return "Le nom est obligatoire";
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 16),
-
-              DropdownButtonFormField<String>(
-                value: _activite,
-                decoration: const InputDecoration(
-                  labelText: "Activité",
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.work),
-                ),
-                items: const [
-                  DropdownMenuItem(
-                    value: "agriculture",
-                    child: Text("Agriculture"),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // --- Nom ---
+                TextFormField(
+                  controller: _nomCtrl,
+                  decoration: const InputDecoration(
+                    labelText: "Nom complet",
+                    prefixIcon: Icon(Icons.person),
                   ),
-                  DropdownMenuItem(value: "commerce", child: Text("Commerce")),
-                  DropdownMenuItem(value: "elevage", child: Text("Élevage")),
-                ],
-                onChanged: (value) {
-                  setState(() {
-                    _activite = value!;
-                  });
-                },
-              ),
-              const SizedBox(height: 16),
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty)
+                      return "Le nom est obligatoire";
+                    if (v.trim().length < 3) return "Nom trop court";
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
 
-              TextFormField(
-                controller: _telCtrl,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  labelText: "Téléphone",
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.phone),
+                // --- Activité ---
+                DropdownButtonFormField<String>(
+                  value: _activite,
+                  decoration: const InputDecoration(
+                    labelText: "Activité",
+                    prefixIcon: Icon(Icons.work_outline),
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                      value: "agriculture",
+                      child: Text("Agriculture"),
+                    ),
+                    DropdownMenuItem(
+                      value: "commerce",
+                      child: Text("Commerce"),
+                    ),
+                    DropdownMenuItem(value: "elevage", child: Text("Élevage")),
+                  ],
+                  onChanged: (v) => setState(() => _activite = v!),
                 ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return "Le téléphone est obligatoire";
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 32),
-              // --- Zone Selfie ---
-              Container(
-                height: 150,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade100,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.grey.shade300),
+                const SizedBox(height: 16),
+
+                // --- Téléphone ---
+                TextFormField(
+                  controller: _telCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: "Téléphone",
+                    prefixIcon: Icon(Icons.phone),
+                  ),
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty)
+                      return "Le téléphone est obligatoire";
+                    if (v.trim().length < 9) return "Téléphone invalide";
+                    return null;
+                  },
                 ),
-                child: _selfie == null
-                    ? const Center(child: Text("Aucun selfie sélectionné"))
-                    : ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: kIsWeb
-                            ? Image.network(
-                                _selfie!.path,
+                const SizedBox(height: 32),
+
+                // --- Avatar Selfie (Design Rond) ---
+                Center(
+                  child: GestureDetector(
+                    onTap: _prendreSelfie,
+                    child: Container(
+                      width: 120,
+                      height: 120,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade200,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: primaryColor, width: 3),
+                        image: _selfie != null
+                            ? DecorationImage(
+                                image: kIsWeb
+                                    ? NetworkImage(_selfie!.path)
+                                    : FileImage(_selfie!) as ImageProvider,
                                 fit: BoxFit.cover,
-                                width: double.infinity,
                               )
-                            : Image.file(
-                                _selfie!,
-                                fit: BoxFit.cover,
-                                width: double.infinity,
-                              ),
+                            : null,
                       ),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: _prendrePhoto,
-                icon: const Icon(Icons.camera_alt),
-                label: Text(
-                  _selfie == null ? "Prendre un selfie" : "Changer le selfie",
+                      child: _selfie == null
+                          ? const Icon(
+                              Icons.camera_alt,
+                              size: 40,
+                              color: Colors.grey,
+                            )
+                          : null,
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 24),
-              // --pour la photo--
-
-              ElevatedButton(
-                onPressed: _isLoading
-                    ? null
-                    : () async {
-                        if (_formKey.currentState!.validate()) {
-                          if (_selfie == null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text("Veuillez prendre un selfie 📸"),
-                              ),
-                            );
-                            return;
-                          }
-
-                          setState(() => _isLoading = true);
-
-                          try {
-                            final result = await ApiClient.instance.enroll(
-                              nom: _nomCtrl.text,
-                              activite: _activite,
-                              telephone: _telCtrl.text,
-                              selfiePath: _selfie!.path,
-                            );
-
-                            if (!mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  "Profil créé ✅ ID: ${result['halisi_id']}",
-                                ),
-                              ),
-                            );
-                            final String halisiId = result['halisi_id'];
-
-                            await StorageService.saveUser(halisiId, _activite);
-                            // l'accueil
-                            Navigator.pushReplacement(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => ChatScreen(
-                                  halisiId: halisiId,
-                                  activite: _activite,
-                                ),
-                              ),
-                            );
-                          } catch (e) {
-                            if (!mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text("Erreur : $e")),
-                            );
-                          } finally {
-                            if (mounted) setState(() => _isLoading = false);
-                          }
-                        }
-                      },
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
+                const SizedBox(height: 8),
+                const Center(
+                  child: Text(
+                    "Appuyez pour prendre un selfie",
+                    style: TextStyle(color: Colors.grey),
+                  ),
                 ),
-                child: _isLoading
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text("Continuer", style: TextStyle(fontSize: 18)),
-              ),
-            ],
+                const SizedBox(height: 32),
+
+                // --- Bouton Soumettre ---
+                ElevatedButton(
+                  onPressed: _isLoading ? null : _soumettre,
+                  child: _isLoading
+                      ? const SizedBox(
+                          height: 24,
+                          width: 24,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text("Continuer"),
+                ),
+              ],
+            ),
           ),
         ),
       ),
