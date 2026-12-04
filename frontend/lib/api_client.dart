@@ -12,7 +12,7 @@ class ApiClient {
   final Dio _dio = Dio(
     BaseOptions(
       baseUrl: "https://halisi-connect.onrender.com",
-      connectTimeout: const Duration(seconds: 10),
+      connectTimeout: const Duration(seconds: 60),
     ),
   );
 

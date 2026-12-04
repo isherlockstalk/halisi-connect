@@ -41,7 +41,7 @@ async def enroll(
     image_bytes = await selfie.read()
     image_b64 = base64.b64encode(image_bytes).decode('utf-8')
 
-    if USE_MOCK or HALISI_KEY == "VOTRE_CLE_ICI":
+    if USE_MOCK or HALISI_KEY == "VOTRE_CLE":
         # Mode simulation (si pas de clé ou mode mock activé)
         return {
             "halisi_id": "HLS-DEMO-001",
@@ -86,7 +86,7 @@ async def verify(
     image_bytes = await selfie.read()
     image_b64 = base64.b64encode(image_bytes).decode('utf-8')
 
-    if USE_MOCK or HALISI_KEY == "VOTRE_CLE_ICI":
+    if USE_MOCK or HALISI_KEY == "VOTRE_CLE":
         return {"match": True, "score": 0.95, "status": "verified", "source": "mock"}
 
     payload = {
@@ -119,7 +119,7 @@ class CreditInput(BaseModel):
 
 @app.post("/credit/score", summary="Scoring de risque crédit")
 async def credit_score(data: CreditInput):
-    if USE_MOCK or HALISI_KEY == "VOTRE_CLE_ICI":
+    if USE_MOCK or HALISI_KEY == "VOTRE_CLE":
         # Fallback qui simule le format de l'API Halisi
         return {
             "loan_type": "Small Business Growth",
