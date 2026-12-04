@@ -1,7 +1,7 @@
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from typing import Optional, Dict
+from typing import Dict
 import httpx
 import os
 import base64
@@ -11,12 +11,15 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # --- CONFIGURATION HALISI ---
-HALISI_BASE_URL = "https://api.halisi.ai/v1"
-# La clé sera fournie demain. En attendant, on met une chaîne vide.
-HALISI_KEY = os.getenv("HALISI_KEY", "VOTRE_CLE_ICI") 
-USE_MOCK = os.getenv("USE_MOCK", "true").lower() == "true"
+HALISI_BASE_URL = "https://halisi.ai"
+DEFAULT_PLACEHOLDER = "VOTRE_CLE_ICI"
+HALISI_KEY = os.getenv("HALISI_KEY", DEFAULT_PLACEHOLDER).strip()
+USE_MOCK = os.getenv("USE_MOCK", "false").lower() == "true"
 
-app = FastAPI(title="HalisiConnect BFF", version="2.0")
+# Passez à True si l'API Halisi exige le préfixe "data:image/jpeg;base64,..."
+BASE64_WITH_PREFIX = os.getenv("BASE64_WITH_PREFIX", "false").lower() == "true"
+
+app = FastAPI(title="HalisiConnect BFF", version="2.1")
 
 # --- CORS ---
 app.add_middleware(
@@ -26,6 +29,48 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# --- UTILITAIRES ---
+def is_mock_mode() -> bool:
+    return USE_MOCK or not HALISI_KEY or HALISI_KEY == DEFAULT_PLACEHOLDER
+
+def get_halisi_headers() -> Dict[str, str]:
+    return {
+        "Content-Type": "application/json",
+        "Ocp-Apim-Subscription-Key": HALISI_KEY,
+    }
+
+def encode_image(image_bytes: bytes, content_type: str | None) -> str:
+    b64_str = base64.b64encode(image_bytes).decode("utf-8")
+    if BASE64_WITH_PREFIX:
+        mime = content_type if content_type else "image/jpeg"
+        return f"data:{mime};base64,{b64_str}"
+    return b64_str
+
+async def call_halisi_api(endpoint: str, payload: dict) -> dict:
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        try:
+            response = await client.post(
+                f"{HALISI_BASE_URL}{endpoint}",
+                json=payload,
+                headers=get_halisi_headers(),
+            )
+            response.raise_for_status()
+            return response.json()
+        except httpx.HTTPStatusError as e:
+            # Affiche l'erreur exacte dans les logs du serveur et la renvoie au client
+            print(f"[HALISI ERROR] {e.response.status_code} - {e.response.text}")
+            raise HTTPException(
+                status_code=e.response.status_code,
+                detail=f"Erreur API Halisi ({e.response.status_code}): {e.response.text}",
+            )
+        except httpx.RequestError as e:
+            print(f"[NETWORK ERROR] {str(e)}")
+            raise HTTPException(
+                status_code=503,
+                detail=f"Impossible de joindre l'API Halisi : {str(e)}",
+            )
+
 
 # ==========================================
 # 1. INSCRIPTION BIOMÉTRIQUE (KYC)
@@ -37,41 +82,30 @@ async def enroll(
     telephone: str = Form(...),
     selfie: UploadFile = File(...),
 ):
-    # Lecture de l'image et conversion en Base64
     image_bytes = await selfie.read()
-    image_b64 = base64.b64encode(image_bytes).decode('utf-8')
+    if not image_bytes:
+        raise HTTPException(status_code=400, detail="L'image du selfie est vide.")
 
-    if USE_MOCK or HALISI_KEY == "VOTRE_CLE":
-        # Mode simulation (si pas de clé ou mode mock activé)
+    image_b64 = encode_image(image_bytes, selfie.content_type)
+
+    if is_mock_mode():
         return {
             "halisi_id": "HLS-DEMO-001",
-            "identifier": "00000000-0000-4000-8000-00000000001",
+            "identifier": "00000000-0000-4000-8000-000000000001",
             "signature": "a1b2c3d4e5f6... (fausse signature)",
             "status": "enrolled",
-            "source": "mock"
+            "source": "mock",
         }
 
-    # Appel réel à l'API
-    payload = {"image": image_b64}
-    headers = {
-        "Content-Type": "application/json",
-        "Ocp-Apim-Subscription-Key": HALISI_KEY
-    }
+    data = await call_halisi_api("/biometric-enrollment", {"image": image_b64})
 
-    async with httpx.AsyncClient(timeout=30) as client:
-        try:
-            r = await client.post(f"{HALISI_BASE_URL}/biometric-enrollment", json=payload, headers=headers)
-            r.raise_for_status()
-            data = r.json()
-            return {
-                "halisi_id": "HLS-" + data["identifier"][:8],
-                "identifier": data["identifier"],
-                "signature": data["signature"],
-                "status": "enrolled",
-                "source": "halisi_api"
-            }
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Erreur API Halisi: {str(e)}")
+    return {
+        "halisi_id": f"HLS-{data['identifier'][:8]}",
+        "identifier": data["identifier"],
+        "signature": data["signature"],
+        "status": "enrolled",
+        "source": "halisi_api",
+    }
 
 
 # ==========================================
@@ -84,28 +118,20 @@ async def verify(
     selfie: UploadFile = File(...),
 ):
     image_bytes = await selfie.read()
-    image_b64 = base64.b64encode(image_bytes).decode('utf-8')
+    if not image_bytes:
+        raise HTTPException(status_code=400, detail="L'image du selfie est vide.")
 
-    if USE_MOCK or HALISI_KEY == "VOTRE_CLE":
+    image_b64 = encode_image(image_bytes, selfie.content_type)
+
+    if is_mock_mode():
         return {"match": True, "score": 0.95, "status": "verified", "source": "mock"}
 
     payload = {
         "image": image_b64,
         "identifier": identifier,
-        "signature": signature
+        "signature": signature,
     }
-    headers = {
-        "Content-Type": "application/json",
-        "Ocp-Apim-Subscription-Key": HALISI_KEY
-    }
-
-    async with httpx.AsyncClient(timeout=30) as client:
-        try:
-            r = await client.post(f"{HALISI_BASE_URL}/biometric-verification", json=payload, headers=headers)
-            r.raise_for_status()
-            return r.json()
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Erreur API Halisi: {str(e)}")
+    return await call_halisi_api("/biometric-verification", payload)
 
 
 # ==========================================
@@ -113,14 +139,14 @@ async def verify(
 # ==========================================
 class CreditInput(BaseModel):
     halisi_id: str
-    loan_amount: float
-    annual_income: float
-    answers: Dict[str, str] # Les 10 réponses du chatbot
+    loan_amount: float = Field(..., gt=0)
+    annual_income: float = Field(..., ge=0)
+    answers: Dict[str, str]
+
 
 @app.post("/credit/score", summary="Scoring de risque crédit")
 async def credit_score(data: CreditInput):
-    if USE_MOCK or HALISI_KEY == "VOTRE_CLE":
-        # Fallback qui simule le format de l'API Halisi
+    if is_mock_mode():
         return {
             "loan_type": "Small Business Growth",
             "riskLevel": "medium",
@@ -128,45 +154,34 @@ async def credit_score(data: CreditInput):
             "final_interest_rate": "22%",
             "decision_reason": "Mode simulation. L'API réelle calculera le vrai score.",
             "advisory": "Ceci est un test de démonstration.",
-            "source": "mock"
+            "source": "mock",
         }
-
-
 
     payload = {
         "currency": "USD",
         "loan_amount": data.loan_amount,
         "annual_income": data.annual_income,
-        "answers": data.answers
+        "answers": data.answers,
     }
-    headers = {
-        "Content-Type": "application/json",
-        "Ocp-Apim-Subscription-Key": HALISI_KEY
-    }
+    return await call_halisi_api("/credit-risk-assessment", payload)
 
-    async with httpx.AsyncClient(timeout=30) as client:
-        try:
-            r = await client.post(f"{HALISI_BASE_URL}/credit-risk-assessment", json=payload, headers=headers)
-            r.raise_for_status()
-            return r.json()
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Erreur API Halisi: {str(e)}")
+
 # ==========================================
 # 4. ACCEPTATION DU CRÉDIT (Simulation)
 # ==========================================
 class CreditRequest(BaseModel):
     halisi_id: str
-    montant_demande: float
+    montant_demande: float = Field(..., gt=0)
+
 
 @app.post("/credit/accept", summary="Accepter l'offre de crédit")
 def accept_credit(data: CreditRequest):
     return {
         "status": "APPROUVE",
         "message": f"Félicitations ! Votre crédit de {data.montant_demande} USD a été approuvé.",
-        "reference": "TXN-" + data.halisi_id[-4:],
-        "delai": "Les fonds seront débloqués sous 24h sur votre compte Mobile Money."
+        "reference": f"TXN-{data.halisi_id[-4:]}",
+        "delai": "Les fonds seront débloqués sous 24h sur votre compte Mobile Money.",
     }
-
 
 
 # ==========================================
@@ -174,10 +189,8 @@ def accept_credit(data: CreditRequest):
 # ==========================================
 @app.get("/health")
 def health():
-    return {"status": "ok", "mock": USE_MOCK, "has_key": HALISI_KEY != "VOTRE_CLE_ICI"}
-
-
-
-
-
-
+    return {
+        "status": "ok",
+        "mock_active": is_mock_mode(),
+        "has_key": bool(HALISI_KEY and HALISI_KEY != DEFAULT_PLACEHOLDER),
+    }
